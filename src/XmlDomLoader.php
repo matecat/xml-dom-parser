@@ -51,7 +51,7 @@ final class XmlDomLoader
 
         libxml_use_internal_errors($internalErrors);
 
-        self::validateDocumentType($dom, $config);
+        self::rejectDocumentTypeIfNotAllowed($dom, $config);
         self::validateWithSchema($dom, $config);
 
         libxml_clear_errors();
@@ -93,11 +93,11 @@ final class XmlDomLoader
     }
 
     /**
-     * Validates that the document doesn't contain a DOCTYPE when not allowed.
+     * Rejects the document when it contains a DOCTYPE and the Config does not allow one.
      *
      * @throws XmlParsingException
      */
-    private static function validateDocumentType(DOMDocument $dom, Config $config): void
+    private static function rejectDocumentTypeIfNotAllowed(DOMDocument $dom, Config $config): void
     {
         if ($config->getAllowDocumentType()) {
             return;
