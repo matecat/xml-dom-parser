@@ -12,6 +12,8 @@ declare(strict_types=1);
 namespace Matecat\XmlParser;
 
 use DOMDocument;
+use DOMException;
+use DOMImplementation;
 use Exception;
 use Matecat\XmlParser\Exception\DomDependecyMissingException;
 use Matecat\XmlParser\Exception\InvalidXmlException;
@@ -35,6 +37,7 @@ final class XmlDomLoader
      *
      * @throws InvalidXmlException When parsing of XML with schema or callable produces any errors unrelated to the XML parsing itself
      * @throws XmlParsingException When parsing of XML file returns error
+     * @throws DOMException
      */
     public static function load(string $content, ?Config $config = null): DOMDocument
     {
@@ -53,6 +56,7 @@ final class XmlDomLoader
 
         self::rejectDocumentTypeIfNotAllowed($dom, $config);
         self::validateWithSchema($dom, $config);
+        self::validateWithDtd($dom, $config);
 
         libxml_clear_errors();
 
@@ -135,6 +139,47 @@ final class XmlDomLoader
         if (!$validationResult->isValid) {
             self::handleValidationFailure($internalErrors, $validationResult->exception);
         }
+    }
+
+    /**
+     * Validates the document against the DTD set in the Config, if any.
+     *
+     * The DOCTYPE written in the document is ignored: a copy of the document that points to the
+     * Config DTD is validated, so the document cannot choose which file or URL gets loaded.
+     *
+     * @throws InvalidXmlException
+     * @throws XmlParsingException|DOMException
+     */
+    private static function validateWithDtd(DOMDocument $dom, Config $config): void
+    {
+        $dtd = $config->getDtd();
+
+        if ($dtd === null) {
+            return;
+        }
+
+        $internalErrors = libxml_use_internal_errors(true);
+        libxml_clear_errors();
+
+        $valid = false;
+        $root = $dom->documentElement;
+
+        if ($root !== null) {
+            $implementation = new DOMImplementation();
+            $copy = $implementation->createDocument(
+                null,
+                '',
+                $implementation->createDocumentType($root->nodeName, '', $dtd)
+            );
+            $copy->appendChild($copy->importNode($root, true));
+            $valid = $copy->validate();
+        }
+
+        if (!$valid) {
+            self::handleValidationFailure($internalErrors, null);
+        }
+
+        libxml_use_internal_errors($internalErrors);
     }
 
     /**

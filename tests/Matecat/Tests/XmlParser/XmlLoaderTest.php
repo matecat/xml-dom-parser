@@ -340,6 +340,81 @@ class XmlLoaderTest extends Base
         $this->assertStringContainsString("EXTERNAL-ENTITY-CANARY", $this->collectNodeValues($dom));
     }
 
+    /**
+     * @throws Exception
+     */
+    #[Test]
+    public function validatesAgainstTheConfigDtd(): void
+    {
+        $dtd = $this->createTempFile("<!ELEMENT r (a)>\n<!ELEMENT a EMPTY>\n");
+
+        $dom = XmlDomLoader::load('<r><a/></r>', new Config(dtd: $dtd));
+
+        $this->assertSame('r', $dom->documentElement?->nodeName);
+    }
+
+    /**
+     * @throws Exception
+     */
+    #[Test]
+    public function rejectsADocumentThatDoesNotFollowTheConfigDtd(): void
+    {
+        $dtd = $this->createTempFile("<!ELEMENT r (a)>\n<!ELEMENT a EMPTY>\n");
+
+        $this->expectException(XmlParsingException::class);
+        $this->expectExceptionMessage('Element r content does not follow the DTD');
+
+        XmlDomLoader::load('<r><b/></r>', new Config(dtd: $dtd));
+    }
+
+    /**
+     * The README example for a DTD held in memory.
+     *
+     * @throws Exception
+     */
+    #[Test]
+    public function validatesAgainstADtdHeldInMemory(): void
+    {
+        $dtdContent = '<!ELEMENT note (to, body)> <!ELEMENT to (#PCDATA)> <!ELEMENT body (#PCDATA)>';
+        $config = new Config(dtd: 'data://text/plain;base64,' . base64_encode($dtdContent));
+
+        $dom = XmlDomLoader::load('<note><to>Tove</to><body>Hi</body></note>', $config);
+        $this->assertSame('note', $dom->documentElement?->nodeName);
+
+        $this->expectException(XmlParsingException::class);
+        XmlDomLoader::load('<note><body>Hi</body></note>', $config);
+    }
+
+    /**
+     * The DOCTYPE of the document cannot replace the Config DTD, nor make the loader read another file.
+     *
+     * @throws Exception
+     */
+    #[Test]
+    public function ignoresTheDoctypeOfTheDocumentWhenAConfigDtdIsSet(): void
+    {
+        $dtd = $this->createTempFile("<!ELEMENT r (a)>\n<!ELEMENT a EMPTY>\n");
+        $secret = $this->createTempFile('EXTERNAL-ENTITY-CANARY');
+
+        $dom = XmlDomLoader::load(
+            "<!DOCTYPE r [<!ELEMENT r (b)><!ENTITY x SYSTEM \"file://$secret\">]><r><a/></r>",
+            new Config(allowDocumentType: true, dtd: $dtd)
+        );
+
+        $this->assertStringNotContainsString('EXTERNAL-ENTITY-CANARY', $this->collectNodeValues($dom));
+    }
+
+    /**
+     * @throws Exception
+     */
+    #[Test]
+    public function rejectsTheDocumentWhenTheConfigDtdCannotBeLoaded(): void
+    {
+        $this->expectException(XmlParsingException::class);
+
+        XmlDomLoader::load('<r><a/></r>', new Config(dtd: sys_get_temp_dir() . '/xdp-missing.dtd'));
+    }
+
     private function createTempFile(string $content): string
     {
         $file = tempnam(sys_get_temp_dir(), "xdp");

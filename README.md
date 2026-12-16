@@ -87,7 +87,8 @@ $config = new Config(
     setRootElement: 'root',        // Wrap content in a root element
     allowDocumentType: false,      // Reject DOCTYPE declarations
     xmlOptions: LIBXML_NONET,      // libxml options
-    schemaOrCallable: '/path/to/schema.xsd'  // XSD validation
+    schemaOrCallable: '/path/to/schema.xsd', // XSD validation
+    dtd: '/path/to/my.dtd'   // DTD validation, see "DOCTYPE and DTD Handling"
 );
 
 $dom = XmlDomLoader::load($xmlContent, $config);
@@ -150,8 +151,44 @@ $dom = XmlDomLoader::load($trustedXml, $config);
 >   network requests (SSRF).
 > - `LIBXML_NONET` blocks only the network. The document can still read local files (XXE) and exhaust memory, so use
 >   `LIBXML_DTDVALID` only on input you trust.
+> - To validate untrusted input against a DTD, use the `dtd` option described below: it never loads what the
+>   document declares.
 
 `LIBXML_DTDVALID` does not make an invalid document fail to load: libxml only records validity errors while parsing.
+
+To validate against a DTD of your choice (a local file or a URL you trust), pass it as `dtd`:
+
+```php
+use Matecat\XmlParser\Config;
+use Matecat\XmlParser\XmlDomLoader;
+
+$config = new Config(dtd: '/path/to/my.dtd');
+
+$dom = XmlDomLoader::load($xml, $config); // throws XmlParsingException when the DTD is not followed
+```
+
+`dtd` accepts a local path or any URL that PHP can open through its
+[stream wrappers](https://www.php.net/manual/en/wrappers.php), such as `file://`, `http://`, `https://`, `ftp://`,
+`data://`, `compress.zlib://` and `phar://`, plus wrappers registered with `stream_wrapper_register()`. Remote URLs
+need `allow_url_fopen=On`. `LIBXML_NONET` in `xmlOptions` does not apply to `dtd`: the URL is your choice, so it is
+always loaded.
+
+If the DTD is in memory (a string, or the content of a stream), pass it through the `data://` wrapper:
+
+```php
+$dtdContent = '<!ELEMENT note (to, body)> <!ELEMENT to (#PCDATA)> <!ELEMENT body (#PCDATA)>';
+// or: $dtdContent = stream_get_contents($stream);
+
+$config = new Config(dtd: 'data://text/plain;base64,' . base64_encode($dtdContent));
+```
+
+The DOCTYPE written in the document, if any, is ignored: the document cannot replace your DTD or point the validator
+to another file or URL. `dtd` works with `allowDocumentType: false`, so you can validate against your DTD and still
+reject documents that bring their own DOCTYPE.
+
+> **Security warning:** do not call `$dom->validate()` directly on an untrusted document that is allowed to have a
+> DOCTYPE. `validate()` downloads the external DTD that the document declares
+> (`<!DOCTYPE r SYSTEM "http://...">`), and `LIBXML_NONET` does not apply to it.
 
 ## Parsed Element Structure
 
