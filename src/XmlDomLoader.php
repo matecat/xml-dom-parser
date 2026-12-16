@@ -80,6 +80,13 @@ final class XmlDomLoader
             throw new XmlParsingException(implode("\n", self::getXmlErrors($internalErrors)));
         }
 
+        // a string with no XML declaration leaves the encoding unset, and saveXML() then writes
+        // every non-ASCII character of an attribute as a character reference.
+        // A declared encoding is kept, so saving the whole document still honours it.
+        if ($dom->encoding === null) {
+            $dom->encoding = 'UTF-8';
+        }
+
         $dom->normalizeDocument();
 
         return $dom;
