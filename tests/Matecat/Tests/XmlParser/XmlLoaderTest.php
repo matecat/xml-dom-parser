@@ -28,6 +28,44 @@ class XmlLoaderTest extends Base
      * @throws Exception
      */
     #[Test]
+    public function keepsNonAsciiAttributesWithoutXmlDeclaration(): void
+    {
+        $dom = XmlDomLoader::load('<ph id="1" disp="Condomínio"/>');
+
+        $this->assertSame('UTF-8', $dom->encoding);
+        $this->assertSame('<ph id="1" disp="Condomínio"/>', $dom->saveXML($dom->documentElement));
+    }
+
+    /**
+     * @throws Exception
+     */
+    #[Test]
+    public function keepsNonAsciiAttributesWithARootElementSet(): void
+    {
+        $dom = XmlDomLoader::load('Hi <ph id="1" disp="Condomínio"/>', new Config('root'));
+
+        $this->assertSame('<ph id="1" disp="Condomínio"/>', $dom->saveXML($dom->getElementsByTagName('ph')->item(0)));
+    }
+
+    /**
+     * @throws Exception
+     */
+    #[Test]
+    public function keepsTheDeclaredEncoding(): void
+    {
+        // "\xED" is "í" in ISO-8859-1
+        $xml = "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>\n<ph disp=\"Condom\xEDnio\"/>\n";
+        $dom = XmlDomLoader::load($xml);
+
+        $this->assertSame('ISO-8859-1', $dom->encoding);
+        $this->assertSame($xml, $dom->saveXML());
+        $this->assertSame('<ph disp="Condomínio"/>', $dom->saveXML($dom->documentElement));
+    }
+
+    /**
+     * @throws Exception
+     */
+    #[Test]
     public function canCallLibxmlAndDom(): void
     {
         $domObject = XmlDomLoader::load($this->getTestFile('xliff12-with-more-emojis.xliff'));
