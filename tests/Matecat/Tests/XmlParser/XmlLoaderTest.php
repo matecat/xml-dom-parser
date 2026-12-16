@@ -14,6 +14,7 @@ namespace Matecat\Tests\XmlParser;
 use DOMAttr;
 use DOMDocument;
 use DOMElement;
+use DOMNode;
 use Exception;
 use Matecat\XmlParser\Config;
 use Matecat\XmlParser\Exception\InvalidXmlException;
@@ -23,6 +24,18 @@ use PHPUnit\Framework\Attributes\Test;
 
 class XmlLoaderTest extends Base
 {
+    /** @var list<string> */
+    private array $tempFiles = [];
+
+    protected function tearDown(): void
+    {
+        foreach ($this->tempFiles as $file) {
+            @unlink($file);
+        }
+        $this->tempFiles = [];
+
+        parent::tearDown();
+    }
 
     /**
      * @throws Exception
@@ -275,6 +288,79 @@ class XmlLoaderTest extends Base
         }
         
         $this->assertEquals(2, $dom->getElementsByTagName('item')->length);
+    }
+
+    /**
+     * @throws Exception
+     */
+    #[Test]
+    public function doesNotLoadExternalEntitiesByDefault(): void
+    {
+        $file = $this->createTempFile("EXTERNAL-ENTITY-CANARY");
+
+        $dom = XmlDomLoader::load(
+            "<!DOCTYPE r [<!ENTITY x SYSTEM \"file://$file\">]><r><a>&x;</a></r>",
+            new Config(null, true, LIBXML_NONET)
+        );
+
+        $this->assertStringNotContainsString("EXTERNAL-ENTITY-CANARY", $this->collectNodeValues($dom));
+    }
+
+    /**
+     * @throws Exception
+     */
+    #[Test]
+    public function doesNotLoadAnExternalDtdByDefault(): void
+    {
+        $dtd = $this->createTempFile("<!ENTITY x \"EXTERNAL-DTD-CANARY\">");
+
+        $dom = XmlDomLoader::load(
+            "<!DOCTYPE r SYSTEM \"file://$dtd\"><r><a>&x;</a></r>",
+            new Config(null, true, LIBXML_NONET)
+        );
+
+        $this->assertStringNotContainsString("EXTERNAL-DTD-CANARY", $this->collectNodeValues($dom));
+    }
+
+    /**
+     * DTD validation on parse is an explicit opt-in through the libxml options.
+     *
+     * @throws Exception
+     */
+    #[Test]
+    public function loadsExternalEntitiesOnlyWhenDtdValidationIsRequested(): void
+    {
+        $file = $this->createTempFile("EXTERNAL-ENTITY-CANARY");
+
+        $dom = XmlDomLoader::load(
+            "<!DOCTYPE r [<!ENTITY x SYSTEM \"file://$file\">]><r><a>&x;</a></r>",
+            new Config(null, true, LIBXML_NONET | LIBXML_DTDVALID)
+        );
+
+        $this->assertStringContainsString("EXTERNAL-ENTITY-CANARY", $this->collectNodeValues($dom));
+    }
+
+    private function createTempFile(string $content): string
+    {
+        $file = tempnam(sys_get_temp_dir(), "xdp");
+        $this->assertIsString($file);
+        file_put_contents($file, $content);
+        $this->tempFiles[] = $file;
+
+        return $file;
+    }
+
+    /**
+     * Concatenates the value of every node, entity declarations included.
+     */
+    private function collectNodeValues(DOMNode $node): string
+    {
+        $values = (string)$node->nodeValue;
+        foreach ($node->childNodes as $child) {
+            $values .= $this->collectNodeValues($child);
+        }
+
+        return $values;
     }
 
 }

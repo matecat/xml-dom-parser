@@ -121,6 +121,38 @@ $config = new Config(schemaOrCallable: $validator);
 $dom = XmlDomLoader::load($xml, $config);
 ```
 
+### DOCTYPE and DTD Handling
+
+`allowDocumentType` decides whether a document may contain a `<!DOCTYPE ...>` section at all. With `false` (the
+default) a document that has one is rejected with `XmlParsingException`.
+
+When a DOCTYPE is allowed, the loader still does not load external entities or external DTD subsets: an entity such
+as `<!ENTITY x SYSTEM "file:///etc/passwd">` stays an unresolved reference.
+
+If you need libxml to load and validate the DTD while parsing, ask for it explicitly with `LIBXML_DTDVALID`:
+
+```php
+use Matecat\XmlParser\Config;
+use Matecat\XmlParser\XmlDomLoader;
+
+$config = new Config(
+    allowDocumentType: true,
+    xmlOptions: LIBXML_NONET | LIBXML_DTDVALID
+);
+
+$dom = XmlDomLoader::load($trustedXml, $config);
+```
+
+> **Security advice:** `LIBXML_DTDVALID` makes libxml load the external entities and the external DTD that the
+> document declares.
+>
+> - Always pair it with `LIBXML_NONET`, as in the example above. Without it, the document can make your server send
+>   network requests (SSRF).
+> - `LIBXML_NONET` blocks only the network. The document can still read local files (XXE) and exhaust memory, so use
+>   `LIBXML_DTDVALID` only on input you trust.
+
+`LIBXML_DTDVALID` does not make an invalid document fail to load: libxml only records validity errors while parsing.
+
 ## Parsed Element Structure
 
 Each parsed element is an object with the following properties:

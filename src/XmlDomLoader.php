@@ -67,7 +67,10 @@ final class XmlDomLoader
     private static function createDomDocument(string $content, Config $config): DOMDocument
     {
         $dom = new DOMDocument('1.0', 'UTF-8');
-        $dom->validateOnParse = true;
+        // validateOnParse stays at its default (false). It is the same switch as LIBXML_DTDVALID:
+        // libxml then loads external entities and external DTD subsets while parsing, before
+        // rejectDocumentTypeIfNotAllowed() can run (a local file read and a network fetch).
+        // Callers who need it pass LIBXML_DTDVALID in Config::$xmlOptions.
 
         if (!empty($config->getSetRootElement())) {
             $content = "<{$config->getSetRootElement()}>$content</{$config->getSetRootElement()}>";
