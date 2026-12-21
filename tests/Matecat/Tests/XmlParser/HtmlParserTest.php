@@ -225,4 +225,24 @@ class HtmlParserTest extends Base
         $this->assertEquals('&lt;div&gt;Ciao&lt;div&gt;Ciao&lt;/div&gt;&lt;/div&gt;', $parsed[0]->node);
     }
 
+    /**
+     * @throws InvalidXmlException
+     * @throws DOMException
+     * @throws XmlParsingException
+     */
+    #[Test]
+    public function doesNotDiscloseLocalFilesThroughExternalEntities(): void
+    {
+        $file = tempnam(sys_get_temp_dir(), "xdp");
+        $this->assertIsString($file);
+        file_put_contents($file, "EXTERNAL-ENTITY-CANARY");
+
+        try {
+            $parsed = HtmlParser::parse("<!DOCTYPE html [<!ENTITY x SYSTEM \"file://$file\">]><html><a>&x;</a></html>");
+        } finally {
+            unlink($file);
+        }
+
+        $this->assertStringNotContainsString("EXTERNAL-ENTITY-CANARY", (string)json_encode($parsed));
+    }
 }

@@ -23,17 +23,20 @@ readonly class Config
     protected ?string $setRootElement;
     protected Closure|string|null $schemaOrCallable;
     protected int $xmlOptions;
+    protected ?string $dtd;
 
     public function __construct(
         ?string $setRootElement = null,
         bool $allowDocumentType = false,
         int $xmlOptions = 0,
-        Closure|string|null $schemaOrCallable = null
+        Closure|string|null $schemaOrCallable = null,
+        ?string $dtd = null
     ) {
         $this->xmlOptions = $xmlOptions | (defined('LIBXML_COMPACT') ? LIBXML_COMPACT : 0);
         $this->setRootElement = $setRootElement;
         $this->allowDocumentType = $allowDocumentType;
         $this->schemaOrCallable = $schemaOrCallable;
+        $this->dtd = $dtd;
     }
 
     public function getAllowDocumentType(): bool
@@ -54,6 +57,14 @@ readonly class Config
     public function getXmlOptions(): int
     {
         return $this->xmlOptions;
+    }
+
+    /**
+     * Path or URL of the DTD the document is validated against, chosen by the caller.
+     */
+    public function getDtd(): ?string
+    {
+        return $this->dtd;
     }
 
 }
